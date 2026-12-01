@@ -1,5 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Test Day 01" type="CargoCommandRunConfiguration" factoryName="Cargo Command" folderName="Day01">
+    <option name="buildProfileId" value="test" />
     <option name="command" value="test --package day01 --bin day01" />
     <option name="workingDirectory" value="file://$PROJECT_DIR$" />
     <envs />
