@@ -69,7 +69,7 @@ fn solve_part2(input: &Input) -> usize {
 }
 
 fn main() {
-    let raw_data = include_str!("../input/input-01.txt");
+    let raw_data = include_str!("../input/input.txt");
     let input = parse_input(raw_data);
 
     println!("Solver - day 01:");
