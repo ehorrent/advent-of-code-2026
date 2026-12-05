@@ -63,7 +63,7 @@ fn get_barcode_cost(barcode: &BarCode) -> usize {
             }
         }
 
-        if (is_matching) {
+        if is_matching {
             return bar_code_len;
         }
     }
