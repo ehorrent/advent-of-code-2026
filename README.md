@@ -1,4 +1,4 @@
-﻿# Advent of code 2025
+﻿# Advent of code 2026
 
 https://adventofcode.com/2026
 

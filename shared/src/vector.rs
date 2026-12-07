@@ -9,10 +9,32 @@ pub struct Vector {
 impl ops::Add<Vector> for Vector {
     type Output = Vector;
 
-    fn add(self, dir: Vector) -> Vector {
+    fn add(self, rhs: Vector) -> Self::Output {
         Vector {
-            x: self.x + dir.x,
-            y: self.y + dir.y,
+            x: self.x + rhs.x,
+            y: self.y + rhs.y,
+        }
+    }
+}
+
+impl ops::Sub<Vector> for Vector {
+    type Output = Vector;
+
+    fn sub(self, rhs: Vector) -> Self::Output {
+        Vector {
+            x: self.x - rhs.x,
+            y: self.y - rhs.y,
+        }
+    }
+}
+
+impl ops::Div<i64> for Vector {
+    type Output = Vector;
+
+    fn div(self, rhs: i64) -> Self::Output {
+        Vector {
+            x: self.x / rhs,
+            y: self.y / rhs,
         }
     }
 }
