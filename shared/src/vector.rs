@@ -6,6 +6,14 @@ pub struct Vector {
     pub y: i64,
 }
 
+impl Vector {
+    pub const ZERO: Vector = { Vector { x: 0, y: 0 } };
+    pub const UP: Vector = Vector { x: 0, y: -1 };
+    pub const DOWN: Vector = { Vector { x: 0, y: 1 } };
+    pub const LEFT: Vector = { Vector { x: -1, y: 0 } };
+    pub const RIGHT: Vector = { Vector { x: 1, y: 0 } };
+}
+
 impl ops::Add<Vector> for Vector {
     type Output = Vector;
 

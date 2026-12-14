@@ -1,7 +1,5 @@
 use shared::{Grid, Vector};
-use std::collections::{HashMap, HashSet};
-
-type Input = Grid<Cell>;
+use std::collections::{HashSet, VecDeque};
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 enum Cell {
@@ -15,12 +13,20 @@ enum Cell {
     CornerJ,
 }
 
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 enum Direction {
     Up,
     Down,
     Left,
     Right,
 }
+
+static DIRECTIONS: [Direction; 4] = [
+    Direction::Up,
+    Direction::Down,
+    Direction::Left,
+    Direction::Right,
+];
 
 impl Direction {
     fn opposite(&self) -> Direction {
@@ -29,6 +35,15 @@ impl Direction {
             Direction::Down => Direction::Up,
             Direction::Left => Direction::Right,
             Direction::Right => Direction::Left,
+        }
+    }
+
+    fn as_vector(&self) -> Vector {
+        match self {
+            Direction::Up => Vector::UP,
+            Direction::Down => Vector::DOWN,
+            Direction::Left => Vector::LEFT,
+            Direction::Right => Vector::RIGHT,
         }
     }
 }
@@ -80,6 +95,8 @@ impl Cell {
     }
 }
 
+type Input = Grid<Cell>;
+
 fn parse_input(raw_input: &str) -> Input {
     let rows = raw_input
         .lines()
@@ -111,7 +128,7 @@ fn parse_input(raw_input: &str) -> Input {
 fn check_connection(
     dir: Direction,
     cell_pos: &Vector,
-    grid: &Input,
+    grid: &Grid<Cell>,
     remaining_connections: &mut HashSet<Cell>,
 ) {
     let (next_pos, connections) = match dir {
@@ -163,8 +180,8 @@ fn check_connection(
     }
 }
 
-fn find_unique_connection(pos: &Vector, grid: &Input) -> Option<Cell> {
-    let mut remaining: HashSet<Cell> = HashSet::from_iter(vec![
+fn get_all_possible_shapes(pos: &Vector, grid: &Grid<Cell>) -> HashSet<Cell> {
+    let mut shapes: HashSet<Cell> = HashSet::from_iter(vec![
         Cell::Vertical,
         Cell::Horizontal,
         Cell::CornerF,
@@ -173,18 +190,25 @@ fn find_unique_connection(pos: &Vector, grid: &Input) -> Option<Cell> {
         Cell::CornerJ,
     ]);
 
-    check_connection(Direction::Up, pos, &grid, &mut remaining);
-    check_connection(Direction::Down, pos, &grid, &mut remaining);
-    check_connection(Direction::Left, pos, &grid, &mut remaining);
-    check_connection(Direction::Right, pos, &grid, &mut remaining);
+    check_connection(Direction::Up, pos, &grid, &mut shapes);
+    check_connection(Direction::Down, pos, &grid, &mut shapes);
+    check_connection(Direction::Left, pos, &grid, &mut shapes);
+    check_connection(Direction::Right, pos, &grid, &mut shapes);
 
-    match remaining.iter().next() {
-        Some(cell) if remaining.len() == 1 => Some(*cell),
+    shapes
+}
+
+fn find_unique_shape(pos: &Vector, grid: &Grid<Cell>) -> Option<Cell> {
+    let shapes = get_all_possible_shapes(pos, grid);
+    match shapes.iter().next() {
+        Some(cell) if shapes.len() == 1 => Some(*cell),
         _ => None,
     }
 }
 
 fn compute_cost(grid: &Grid<Cell>) -> usize {
+    display_grid(&grid);
+
     let grid_size = grid.size();
     let mut cost = 0;
     for x in 0..grid_size.x {
@@ -200,27 +224,9 @@ fn compute_cost(grid: &Grid<Cell>) -> usize {
     cost
 }
 
-fn get_all_possible_connections(pos: &Vector, grid: &Input) -> HashSet<Cell> {
-    let mut remaining: HashSet<Cell> = HashSet::from_iter(vec![
-        Cell::Vertical,
-        Cell::Horizontal,
-        Cell::CornerF,
-        Cell::Corner7,
-        Cell::CornerL,
-        Cell::CornerJ,
-    ]);
-
-    check_connection(Direction::Up, pos, &grid, &mut remaining);
-    check_connection(Direction::Down, pos, &grid, &mut remaining);
-    check_connection(Direction::Left, pos, &grid, &mut remaining);
-    check_connection(Direction::Right, pos, &grid, &mut remaining);
-
-    remaining
-}
-
-fn solve_part1(input: &Input) -> usize {
-    let mut grid = input.clone();
-    let grid_size = input.size();
+fn resolve_shapes(input_grid: &Grid<Cell>) -> Grid<Cell> {
+    let mut grid = input_grid.clone();
+    let grid_size = input_grid.size();
     let mut change_count = 0;
     loop {
         let last_change_count = change_count;
@@ -229,9 +235,9 @@ fn solve_part1(input: &Input) -> usize {
                 let cell_pos = Vector { x, y };
 
                 if let Some(Cell::Damaged) = grid.get(&cell_pos) {
-                    if let Some(trace) = find_unique_connection(&cell_pos, &grid) {
+                    if let Some(shape) = find_unique_shape(&cell_pos, &grid) {
                         let cell = grid.get_mut(&cell_pos).unwrap();
-                        *cell = trace;
+                        *cell = shape;
                         change_count += 1;
                     }
                 }
@@ -244,81 +250,244 @@ fn solve_part1(input: &Input) -> usize {
         }
     }
 
-    compute_cost(&grid)
+    grid
 }
 
-type CellSet = Vec<Cell>;
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+struct CellSet {
+    shapes: Vec<Cell>,
+    pos: Vector,
+}
 
-fn get_set(pos: &Vector, grid: &Grid<Cell>) -> CellSet {
-    let set = get_all_possible_connections(pos, grid);
-    if set.len() <= 1 {
-        panic!("This cell should have a set of of potential values");
+fn count_cells(grid: &Grid<Cell>, cell_type: Cell) -> usize {
+    grid.rows
+        .iter()
+        .flat_map(|row| row)
+        .filter(|cell| **cell == cell_type)
+        .count()
+}
+
+fn display_grid(grid: &Grid<Cell>) {
+    let grid_size = grid.size();
+    for y in 0..grid_size.y {
+        for x in 0..grid_size.x {
+            let cell_pos = Vector { x, y };
+            match grid.get(&cell_pos) {
+                Some(Cell::Obstruction) => print!("#"),
+                Some(Cell::Damaged) => print!("."),
+                Some(Cell::Vertical) => print!("|"),
+                Some(Cell::Horizontal) => print!("-"),
+                Some(Cell::CornerF) => print!("F"),
+                Some(Cell::Corner7) => print!("7"),
+                Some(Cell::CornerL) => print!("L"),
+                Some(Cell::CornerJ) => print!("J"),
+                None => print!("!"),
+            }
+        }
+
+        println!();
     }
 
-    set.iter().cloned().collect()
+    println!();
 }
 
-fn get_all_damaged_cell_sets(grid: &Grid<Cell>) -> HashMap<Vector, CellSet> {
-    let mut cell_sets: HashMap<Vector, CellSet> = HashMap::new();
+/// Get all cells connected to this position
+fn get_connected_cells(pos: Vector, grid: &Grid<Cell>) -> Vec<Vector> {
+    let Some(cell) = grid.get(&pos) else {
+        return vec![];
+    };
+
+    if *cell == Cell::Damaged || *cell == Cell::Obstruction {
+        return vec![];
+    }
+
+    DIRECTIONS
+        .iter()
+        .filter_map(|direction| {
+            let move_dir = direction.as_vector();
+            if !cell.can_connect_with(*direction) {
+                return None;
+            }
+
+            let next_cell_pos = pos + move_dir;
+            let next_cell = grid.get(&next_cell_pos)?;
+            if *cell == Cell::Damaged || *cell == Cell::Obstruction {
+                return None;
+            }
+
+            if next_cell.can_connect_with(direction.opposite()) {
+                Some(next_cell_pos)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn is_closed_loop(grid: &Grid<Cell>, expected_loop_count: usize, start_pos: Vector) -> bool {
+    let mut visited = HashSet::new();
+    let mut remaining_cells = vec![start_pos];
+    while let Some(pos) = remaining_cells.pop() {
+        if visited.insert(pos) {
+            remaining_cells.extend(get_connected_cells(pos, grid));
+        }
+    }
+
+    visited.len() == expected_loop_count
+}
+
+// Find the shape with the less possible shape candidates
+fn find_next_candidate_cell(grid: &Grid<Cell>) -> Option<CellSet> {
     let grid_size = grid.size();
     for x in 0..grid_size.x {
         for y in 0..grid_size.y {
-            let cell_pos = Vector { x, y };
-            if let Some(cell) = grid.get(&cell_pos)
-                && *cell == Cell::Damaged
-            {
-                let cell_set = get_set(&cell_pos, &grid);
-                cell_sets.insert(cell_pos, cell_set);
-            }
-        }
-    }
+            let pos = Vector { x, y };
+            if let Some(Cell::Damaged) = grid.get(&pos) {
+                let shapes = get_all_possible_shapes(&pos, grid);
 
-    cell_sets
-}
+                // Not possible to solve the current grid
+                if shapes.is_empty() {
+                    return None;
+                }
 
-fn solve_part2(input: &Input) -> usize {
-    let mut grid = input.clone();
-    let grid_size = input.size();
-
-    // Step 1 - find all unique connections
-    let mut grid = input.clone();
-    let grid_size = input.size();
-    let mut change_count = 0;
-    loop {
-        let last_change_count = change_count;
-        for x in 0..grid_size.x {
-            for y in 0..grid_size.y {
-                let cell_pos = Vector { x, y };
-                if let Some(Cell::Damaged) = grid.get(&cell_pos) {
-                    if let Some(trace) = find_unique_connection(&cell_pos, &grid) {
-                        let cell = grid.get_mut(&cell_pos).unwrap();
-                        *cell = trace;
-                        change_count += 1;
-                    }
+                // Select the first shape with less than 2 candidates
+                if shapes.len() <= 2 {
+                    return Some(CellSet {
+                        shapes: shapes.into_iter().collect(),
+                        pos,
+                    });
                 }
             }
         }
+    }
 
-        // No more solutions
-        if last_change_count == change_count {
-            break;
+    None
+}
+
+/// Propagate changes around
+fn propagate_shapes(grid: &mut Grid<Cell>, seeds: Vec<Vector>) -> Option<Vec<Vector>> {
+    let mut queue = VecDeque::new();
+    for pos in seeds {
+        if let Some(cell) = grid.get(&pos)
+            && *cell == Cell::Damaged
+        {
+            queue.push_back(pos);
         }
     }
 
-    // Step 2 - create "sets" on positions which are still damaged
-    let mut change_count = 0;
-    loop {
-        let last_change_count = change_count;
-        let mut all_sets = get_all_damaged_cell_sets(&grid);
+    let mut updated = vec![];
+    while let Some(pos) = queue.pop_front() {
+        let cell = grid.get(&pos)?;
+        if *cell != Cell::Damaged {
+            continue;
+        }
 
-        // Group sets by "positions"
-        for (pos, cell_set) in &all_sets {}
+        let shapes = get_all_possible_shapes(&pos, grid);
+        if shapes.is_empty() {
+            return None;
+        }
 
-        // No more damaged cells to resolve
-        if all_sets.is_empty() {
-            break;
+        if 1 != shapes.len() {
+            continue;
+        }
+
+        // Update the grid
+        *grid.get_mut(&pos).unwrap() = *shapes.iter().next().unwrap();
+        updated.push(pos);
+
+        // Propagate around this position
+        for direction in &DIRECTIONS {
+            let neighbor = pos + direction.as_vector();
+
+            if queue.contains(&neighbor) {
+                continue;
+            }
+
+            if let Some(cell) = grid.get(&neighbor)
+                && *cell == Cell::Damaged
+            {
+                queue.push_back(neighbor);
+            }
         }
     }
+
+    Some(updated)
+}
+
+fn has_short_closed_loop(start: Vector, grid: &Grid<Cell>, expected_loop_count: usize) -> bool {
+    let mut visited = HashSet::new();
+    let mut remaining = VecDeque::new();
+    remaining.push_back(start);
+
+    while let Some(pos) = remaining.pop_front() {
+        if visited.insert(pos) {
+            remaining.extend(get_connected_cells(pos, grid));
+        }
+    }
+
+    let is_closed = visited
+        .iter()
+        .all(|&pos| get_connected_cells(pos, grid).len() == 2);
+
+    is_closed && visited.len() < expected_loop_count
+}
+
+fn solve_rec(grid: Grid<Cell>, expected_loop_count: usize, last_pos: Vector) -> Option<Grid<Cell>> {
+    if 0 == count_cells(&grid, Cell::Damaged) {
+        return is_closed_loop(&grid, expected_loop_count, last_pos).then_some(grid);
+    }
+
+    let candidate = find_next_candidate_cell(&grid)?;
+    if candidate.shapes.is_empty() {
+        return None;
+    }
+
+    let pos = candidate.pos;
+    for shape in &candidate.shapes {
+        // Update cell and create a new grid
+        let mut next_grid = grid.clone();
+        let cell = next_grid.get_mut(&pos).unwrap();
+        *cell = *shape;
+
+        let neighbors: Vec<Vector> = DIRECTIONS
+            .iter()
+            .map(|direction| pos + direction.as_vector())
+            .collect();
+
+        // Exclude if we are unable to update some cells
+        let Some(updated) = propagate_shapes(&mut next_grid, neighbors) else {
+            continue;
+        };
+
+        // Exclude loop which are too short
+        let has_too_short_loop = updated.into_iter().any(|updated_pos| {
+            has_short_closed_loop(updated_pos, &next_grid, expected_loop_count)
+        });
+
+        if has_too_short_loop {
+            continue;
+        }
+
+        if let Some(complete_grid) = solve_rec(next_grid, expected_loop_count, pos) {
+            return Some(complete_grid);
+        }
+    }
+
+    None
+}
+
+fn solve_part1(input: &Input) -> usize {
+    let grid = resolve_shapes(input);
+    compute_cost(&grid)
+}
+
+fn solve_part2(input: &Input) -> usize {
+    // Count the number of expected cells in the closed loop
+    let grid_size = input.size().x as usize;
+    let loop_count = grid_size * grid_size - count_cells(&input, Cell::Obstruction);
+
+    let grid = resolve_shapes(input);
+    let grid = solve_rec(grid, loop_count, Vector::ZERO).expect("No solution found");
 
     compute_cost(&grid)
 }
